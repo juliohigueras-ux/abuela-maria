@@ -1,1 +1,217 @@
-index.html
+
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>myvi · V5</title>
+<link href="https://fonts.googleapis.com/css2?family=Cutive&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#facc15;color:#171717;font:18px system-ui}
+header{display:flex;align-items:center;justify-content:center;gap:12px;padding:22px}
+header svg{width:64px;height:64px}
+header span{font-family:Cutive,Georgia,serif;font-size:38px}
+main{max-width:680px;margin:auto;padding:16px}
+section{background:white;border-radius:22px;padding:24px;margin-bottom:16px}
+h1{font-size:26px;margin-top:0}
+button,textarea,select{font:inherit;border-radius:12px;padding:14px;width:100%;margin:6px 0;border:1px solid #aaa}
+button{background:#171717;color:white;border:0;cursor:pointer;font-weight:600}
+button.alt{background:#facc15;color:#171717}
+textarea{min-height:130px}
+small{display:block;line-height:1.5}
+article{border-top:1px solid #ddd;padding:12px 0}
+audio{width:100%}
+p{white-space:pre-wrap;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+.voice{display:flex;align-items:center;justify-content:center;width:min(260px,100%);height:80px;margin:18px auto 10px;gap:12px;background:#facc15;color:#171717}
+.voice svg{width:34px;height:34px;flex:none}
+.voice strong{font-size:20px}
+#stop{background:#171717;color:white}
+#status{text-align:center;margin:14px 0}
+nav{display:flex;gap:8px;max-width:680px;margin:auto;padding:0 16px}
+nav button{background:white;color:#171717}
+nav button[aria-current=true]{background:#171717;color:white}
+.prompt{background:#fff8d6;padding:14px;border-radius:12px;line-height:1.5}
+</style>
+<header>
+<svg viewBox="0 0 100 100">
+<circle cx="50" cy="50" r="49" fill="#171717"/>
+<g fill="#facc15">
+<rect x="35" y="17" width="30" height="5" rx="2.5"/>
+<rect x="35" y="26" width="30" height="5" rx="2.5"/>
+<path d="M35 36 H65 L72 47 L50 84 L28 47 Z"/>
+</g>
+<path d="M50 62 C25 45 39 36 50 47 C61 36 75 45 50 62 Z" fill="#171717"/>
+<path d="M50 60 V84" stroke="#171717" stroke-width="1.7"/>
+</svg>
+<span>myvi</span>
+</header>
+<nav>
+<button data-page="home" aria-current="true">Mi inicio</button>
+<button data-page="story">Mi historia</button>
+</nav>
+<main>
+<section id="home">
+<h1>Mi historia</h1>
+<p>Tu vida, tu historia, tu legado.</p>
+<label for="chapter">¿Qué recuerdo quieres contarnos hoy?</label>
+<select id="chapter">
+<option>Infancia</option>
+<option>Juventud</option>
+<option>Familia</option>
+<option>Trabajo</option>
+<option>Recuerdos especiales</option>
+</select>
+<div class="prompt">
+<strong>Una pregunta para recordar</strong>
+<p id="question"></p>
+<button id="listen" class="alt">🔊 Escuchar pregunta</button>
+<button id="nextQuestion" class="alt">Otra pregunta</button>
+</div>
+<button id="rec" class="voice">
+<svg viewBox="0 0 48 48">
+<rect x="17" y="3" width="14" height="28" rx="7" fill="currentColor"/>
+<path d="M10 22 V25 A14 14 0 0 0 38 25 V22 M24 39 V45 M15 45 H33" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+</svg>
+<strong>Empezar a hablar</strong>
+</button>
+<button id="stop" class="voice" hidden>Terminar y guardar</button>
+<small id="status" role="status">Puedes hablar o escribir tu recuerdo.</small>
+<textarea id="note" placeholder="Escribe tu recuerdo aquí…"></textarea>
+<button class="alt" id="save">Guardar recuerdo escrito</button>
+</section>
+<section id="story" hidden>
+<h2>Mi historia</h2>
+<label>Ver recuerdos por capítulo</label>
+<select id="filter"><option value="">Todos los capítulos</option></select>
+<div id="items"></div>
+<button class="alt" id="export">Exportar recuerdos escritos</button>
+<small>Versión de prueba V5. Los recuerdos se guardan en este navegador. No se sincronizan con familiares ni se transcriben automáticamente.</small>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let db,recorder,stream;
+const req=indexedDB.open('myvi-v1',1);
+req.onupgradeneeded=()=>req.result.createObjectStore('memories',{keyPath:'id',autoIncrement:true});
+req.onsuccess=()=>{db=req.result;render()};
+req.onerror=()=>{$('status').textContent='Almacenamiento no disponible'};
+function add(data,done){
+if(!db){$('status').textContent='Almacenamiento no disponible';return}
+const t=db.transaction('memories','readwrite');
+t.objectStore('memories').add({chapter:$('chapter').value,question:$('question').textContent,...data,date:new Date().toLocaleString('es-ES')});
+t.oncomplete=()=>{$('status').textContent='Recuerdo guardado';if(done)done();render()};
+t.onerror=()=>{$('status').textContent='No se pudo guardar'};
+}
+function all(cb){
+if(db)db.transaction('memories').objectStore('memories').getAll().onsuccess=e=>cb(e.target.result)
+}
+function render(){
+all(rows=>{
+$('items').replaceChildren();
+const filtered=rows.filter(r=>!$('filter').value||r.chapter===$('filter').value).reverse();
+if(!filtered.length)$('items').textContent='Todavía no hay recuerdos.';
+filtered.forEach(r=>{
+let a=document.createElement('article'),h=document.createElement('strong');
+h.textContent=r.chapter+' · '+r.date;
+a.append(h);
+if(r.question){let q=document.createElement('p');q.textContent=r.question;a.append(q)}
+if(r.text){let p=document.createElement('p');p.textContent=r.text;a.append(p)}
+if(r.audio){
+let au=document.createElement('audio');
+au.controls=true;
+au.src=URL.createObjectURL(r.audio);
+a.append(au);
+let l=document.createElement('a');
+l.href=au.src;
+l.download='recuerdo-'+r.id+(r.audio.type.includes('mp4')?'.m4a':'.webm');
+l.textContent='Guardar audio';
+a.append(l)
+}
+$('items').append(a)
+})
+})
+}
+$('save').onclick=()=>{
+let text=$('note').value.trim();
+if(text)add({text},()=>{$('note').value=''})
+};
+function lock(value){
+$('chapter').disabled=value;
+$('nextQuestion').disabled=value;
+$('listen').disabled=value;
+}
+$('rec').onclick=async()=>{
+if('speechSynthesis' in window)speechSynthesis.cancel();
+$('rec').disabled=true;
+try{
+stream=await navigator.mediaDevices.getUserMedia({audio:true});
+recorder=new MediaRecorder(stream);
+let chunks=[];
+const chapter=$('chapter').value;
+const question=$('question').textContent;
+lock(true);
+recorder.ondataavailable=e=>chunks.push(e.data);
+recorder.onstop=()=>{
+add({audio:new Blob(chunks,{type:recorder.mimeType}),chapter,question});
+stream.getTracks().forEach(t=>t.stop());
+lock(false);
+$('rec').disabled=false;
+$('rec').hidden=false;
+$('stop').hidden=true
+};
+recorder.start();
+$('rec').hidden=true;
+$('stop').hidden=false;
+$('status').textContent='Te estamos grabando. Habla tranquilamente.'
+}catch(e){
+$('status').textContent='Micrófono no disponible. Comprueba los permisos.';
+if(stream)stream.getTracks().forEach(t=>t.stop());
+lock(false);
+$('rec').disabled=false
+}
+};
+$('stop').onclick=()=>{if(recorder?.state==='recording')recorder.stop()};
+$('export').onclick=()=>all(rows=>{
+let a=document.createElement('a');
+a.href=URL.createObjectURL(new Blob([rows.filter(r=>r.text).map(r=>r.chapter+' — '+r.date+'\n'+r.text).join('\n\n')],{type:'text/plain;charset=utf-8'}));
+a.download='mis-recuerdos.txt';
+a.click()
+});
+const questions={
+Infancia:['¿Cómo era la casa donde creciste?','¿A qué jugabas de pequeña?','¿Qué recuerdas de tus padres?'],
+Juventud:['¿Cómo eran tus amigos?','¿Qué te gustaba hacer?'],
+Familia:['¿Cómo conociste a tu pareja?','¿Qué momentos familiares recuerdas con cariño?'],
+Trabajo:['¿Cuál fue tu primer trabajo?','¿Qué aprendiste trabajando?'],
+'Recuerdos especiales':['¿Qué día recuerdas con especial alegría?','¿Qué consejo dejarías a tu familia?']
+};
+let qi=0;
+function listen(){
+if(!('speechSynthesis' in window)){$('status').textContent='Lectura de voz no disponible';return}
+if(recorder?.state==='recording')return;
+speechSynthesis.cancel();
+let u=new SpeechSynthesisUtterance($('question').textContent);
+u.lang='es-ES';
+u.rate=0.85;
+speechSynthesis.speak(u)
+}
+$('listen').onclick=listen;
+function question(){
+let q=questions[$('chapter').value];
+$('question').textContent=q[qi%q.length]
+}
+$('chapter').onchange=()=>{qi=0;question()};
+$('nextQuestion').onclick=()=>{qi++;question();listen()};
+question();
+for(const opt of $('chapter').options)$('filter').append(new Option(opt.text,opt.value));
+$('filter').onchange=render;
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+if(recorder?.state==='recording'){$('status').textContent='Termina primero la grabación';return}
+document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-current',String(x===b)));
+$('home').hidden=b.dataset.page!=='home';
+$('story').hidden=b.dataset.page!=='story';
+if(!$('story').hidden)render()
+});
+</script>
+</html>
+
